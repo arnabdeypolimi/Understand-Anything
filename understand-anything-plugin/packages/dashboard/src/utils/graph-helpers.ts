@@ -26,19 +26,49 @@ export function getChildrenOf(
  * - Top-level nodes (no parentId) are always visible
  * - Children of expanded nodes are visible
  * - module/concept nodes without parentId are always visible
+ * - If filteredNodeIds is provided, package/folder nodes with no visible children are hidden
  */
 export function getVisibleNodeIds(
   allNodes: GraphNode[],
   expandedNodeIds: string[],
+  filteredNodeIds?: Set<string>,
 ): Set<string> {
   const expandedSet = new Set(expandedNodeIds);
   const visible = new Set<string>();
 
   for (const node of allNodes) {
+    // If persona filtering is active, skip non-package/folder nodes not in the filtered set
+    if (filteredNodeIds && !filteredNodeIds.has(node.id)) {
+      if (node.type !== "package" && node.type !== "folder") continue;
+    }
+
     if (!node.parentId) {
       visible.add(node.id);
     } else if (expandedSet.has(node.parentId)) {
       visible.add(node.id);
+    }
+  }
+
+  // Remove package/folder nodes that have zero visible children
+  if (filteredNodeIds) {
+    for (const node of allNodes) {
+      if (node.type !== "package" && node.type !== "folder") continue;
+      if (!visible.has(node.id)) continue;
+
+      const isExpanded = expandedSet.has(node.id);
+      if (isExpanded) {
+        // Expanded: hide if no visible children
+        const hasVisibleChild = allNodes.some(
+          (n) => n.parentId === node.id && visible.has(n.id) && n.id !== node.id,
+        );
+        if (!hasVisibleChild) visible.delete(node.id);
+      } else {
+        // Collapsed: hide if no children pass the persona filter
+        const hasAnyChild = allNodes.some(
+          (n) => n.parentId === node.id && filteredNodeIds.has(n.id),
+        );
+        if (!hasAnyChild) visible.delete(node.id);
+      }
     }
   }
 

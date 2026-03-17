@@ -80,7 +80,8 @@ export default function GraphView() {
       // --- v1.1+ hierarchy-aware rendering ---
 
       // 1. Get visible nodes based on expansion state
-      const visibleNodeIds = getVisibleNodeIds(filteredGraphNodes, deferredExpandedNodeIds);
+      const personaFilteredNodeIds = new Set(filteredGraphNodes.map((n) => n.id));
+      const visibleNodeIds = getVisibleNodeIds(graph.nodes, deferredExpandedNodeIds, personaFilteredNodeIds);
       const visibleGraphNodes = filteredGraphNodes.filter((n) => visibleNodeIds.has(n.id));
       const visibleGraphEdges = getVisibleEdges(filteredGraphEdges, visibleNodeIds, deferredExpandedNodeIds);
 
