@@ -109,4 +109,74 @@ describe("schema validation", () => {
     expect(result.success).toBe(false);
     expect(result.errors).toBeDefined();
   });
+
+  it("validates a graph with package and folder node types", () => {
+    const graph = structuredClone(validGraph);
+    graph.nodes.push({
+      id: "pkg-1",
+      type: "package",
+      name: "core",
+      summary: "Core package",
+      tags: ["core"],
+      childCount: 5,
+    } as any);
+    graph.nodes.push({
+      id: "folder-1",
+      type: "folder",
+      name: "src/components",
+      summary: "UI components",
+      tags: ["ui"],
+      parentId: "pkg-1",
+      childCount: 3,
+    } as any);
+    const result = validateGraph(graph);
+    expect(result.success).toBe(true);
+  });
+
+  it("validates edges with id field", () => {
+    const graph = structuredClone(validGraph);
+    graph.edges[0] = { ...graph.edges[0], id: "node-1:node-2:imports" } as any;
+    const result = validateGraph(graph);
+    expect(result.success).toBe(true);
+  });
+
+  it("validates aggregated edge type with aggregatedEdgeIds", () => {
+    const graph = structuredClone(validGraph);
+    (graph.edges as any[]).push({
+      id: "agg-1",
+      source: "pkg-1",
+      target: "pkg-2",
+      type: "aggregated",
+      direction: "forward",
+      weight: 0.9,
+      aggregatedEdgeIds: ["node-1:node-2:imports"],
+    });
+    const result = validateGraph(graph);
+    expect(result.success).toBe(true);
+  });
+
+  it("validates graph with optional complexity on nodes", () => {
+    const graph = structuredClone(validGraph);
+    graph.nodes.push({
+      id: "pkg-1",
+      type: "package",
+      name: "core",
+      summary: "Core package",
+      tags: [],
+    } as any);
+    const result = validateGraph(graph);
+    expect(result.success).toBe(true);
+  });
+
+  it("validates graph with hierarchy field", () => {
+    const graph = structuredClone(validGraph);
+    (graph as any).hierarchy = { defaultExpanded: ["pkg-1"] };
+    const result = validateGraph(graph);
+    expect(result.success).toBe(true);
+  });
+
+  it("still validates v1.0.0 graphs without new fields", () => {
+    const result = validateGraph(validGraph);
+    expect(result.success).toBe(true);
+  });
 });

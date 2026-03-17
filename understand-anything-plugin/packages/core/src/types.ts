@@ -1,32 +1,37 @@
-// Edge types (18 total in 5 categories: Structural, Behavioral, Data flow, Dependencies, Semantic)
+// Edge types (19 total in 5 categories: Structural, Behavioral, Data flow, Dependencies, Semantic + Aggregated)
 export type EdgeType =
   | "imports" | "exports" | "contains" | "inherits" | "implements"  // Structural
   | "calls" | "subscribes" | "publishes" | "middleware"              // Behavioral
   | "reads_from" | "writes_to" | "transforms" | "validates"         // Data flow
   | "depends_on" | "tested_by" | "configures"                       // Dependencies
-  | "related" | "similar_to";                                        // Semantic
+  | "related" | "similar_to"                                         // Semantic
+  | "aggregated";                                                    // Aggregated (collapsed hierarchy)
 
-// GraphNode with 5 types: file, function, class, module, concept
+// GraphNode with 7 types: file, function, class, module, concept, package, folder
 export interface GraphNode {
   id: string;
-  type: "file" | "function" | "class" | "module" | "concept";
+  type: "file" | "function" | "class" | "module" | "concept" | "package" | "folder";
   name: string;
   filePath?: string;
   lineRange?: [number, number];
   summary: string;
   tags: string[];
-  complexity: "simple" | "moderate" | "complex";
+  complexity?: "simple" | "moderate" | "complex";
   languageNotes?: string;
+  parentId?: string;
+  childCount?: number;
 }
 
 // GraphEdge with rich relationship modeling
 export interface GraphEdge {
+  id?: string;
   source: string;
   target: string;
   type: EdgeType;
   direction: "forward" | "backward" | "bidirectional";
   description?: string;
   weight: number; // 0-1
+  aggregatedEdgeIds?: string[];
 }
 
 // Layer (logical grouping)
@@ -64,6 +69,9 @@ export interface KnowledgeGraph {
   edges: GraphEdge[];
   layers: Layer[];
   tour: TourStep[];
+  hierarchy?: {
+    defaultExpanded?: string[];
+  };
 }
 
 // AnalysisMeta (for persistence)

@@ -1,33 +1,38 @@
 import { z } from "zod";
 
-// Edge types (18 values across 5 categories)
+// Edge types (19 values across 5 categories + aggregated)
 export const EdgeTypeSchema = z.enum([
   "imports", "exports", "contains", "inherits", "implements",  // Structural
   "calls", "subscribes", "publishes", "middleware",             // Behavioral
   "reads_from", "writes_to", "transforms", "validates",        // Data flow
   "depends_on", "tested_by", "configures",                     // Dependencies
   "related", "similar_to",                                      // Semantic
+  "aggregated",                                                 // Aggregated (collapsed hierarchy)
 ]);
 
 export const GraphNodeSchema = z.object({
   id: z.string(),
-  type: z.enum(["file", "function", "class", "module", "concept"]),
+  type: z.enum(["file", "function", "class", "module", "concept", "package", "folder"]),
   name: z.string(),
   filePath: z.string().optional(),
   lineRange: z.tuple([z.number(), z.number()]).optional(),
   summary: z.string(),
   tags: z.array(z.string()),
-  complexity: z.enum(["simple", "moderate", "complex"]),
+  complexity: z.enum(["simple", "moderate", "complex"]).optional(),
   languageNotes: z.string().optional(),
+  parentId: z.string().optional(),
+  childCount: z.number().optional(),
 });
 
 export const GraphEdgeSchema = z.object({
+  id: z.string().optional(),
   source: z.string(),
   target: z.string(),
   type: EdgeTypeSchema,
   direction: z.enum(["forward", "backward", "bidirectional"]),
   description: z.string().optional(),
   weight: z.number().min(0).max(1),
+  aggregatedEdgeIds: z.array(z.string()).optional(),
 });
 
 export const LayerSchema = z.object({
@@ -61,6 +66,7 @@ export const KnowledgeGraphSchema = z.object({
   edges: z.array(GraphEdgeSchema),
   layers: z.array(LayerSchema),
   tour: z.array(TourStepSchema),
+  hierarchy: z.object({ defaultExpanded: z.array(z.string()).optional() }).optional(),
 });
 
 export interface ValidationResult {
