@@ -41,6 +41,12 @@ interface DashboardStore {
   setTourStep: (step: number) => void;
   nextTourStep: () => void;
   prevTourStep: () => void;
+
+  expandedNodeIds: string[];
+  toggleNodeExpansion: (id: string) => void;
+  expandAll: () => void;
+  collapseAll: () => void;
+  expandToNode: (nodeId: string) => void;
 }
 
 function getSortedTour(graph: KnowledgeGraph): TourStep[] {
@@ -67,11 +73,14 @@ export const useDashboardStore = create<DashboardStore>()((set, get) => ({
 
   persona: "junior",
 
+  expandedNodeIds: [],
+
   setGraph: (graph) => {
     const searchEngine = new SearchEngine(graph.nodes);
     const query = get().searchQuery;
     const searchResults = query.trim() ? searchEngine.search(query) : [];
-    set({ graph, searchEngine, searchResults });
+    const expandedNodeIds = graph.hierarchy?.defaultExpanded ?? [];
+    set({ graph, searchEngine, searchResults, expandedNodeIds });
   },
   selectNode: (nodeId) => set({ selectedNodeId: nodeId }),
   setSearchMode: (mode) => set({ searchMode: mode }),
@@ -95,6 +104,39 @@ export const useDashboardStore = create<DashboardStore>()((set, get) => ({
 
   openCodeViewer: (nodeId) => set({ codeViewerOpen: true, codeViewerNodeId: nodeId }),
   closeCodeViewer: () => set({ codeViewerOpen: false, codeViewerNodeId: null }),
+
+  toggleNodeExpansion: (id) =>
+    set((state) => ({
+      expandedNodeIds: state.expandedNodeIds.includes(id)
+        ? state.expandedNodeIds.filter((nid) => nid !== id)
+        : [...state.expandedNodeIds, id],
+    })),
+
+  expandAll: () => {
+    const { graph } = get();
+    if (!graph) return;
+    const expandable = graph.nodes
+      .filter((n) => n.type === "package" || n.type === "folder")
+      .map((n) => n.id);
+    set({ expandedNodeIds: expandable });
+  },
+
+  collapseAll: () => set({ expandedNodeIds: [] }),
+
+  expandToNode: (nodeId) => {
+    const { graph, expandedNodeIds } = get();
+    if (!graph) return;
+    const nodeMap = new Map(graph.nodes.map((n) => [n.id, n]));
+    const toExpand = [...expandedNodeIds];
+    let current = nodeMap.get(nodeId);
+    while (current?.parentId) {
+      if (!toExpand.includes(current.parentId)) {
+        toExpand.push(current.parentId);
+      }
+      current = nodeMap.get(current.parentId);
+    }
+    set({ expandedNodeIds: toExpand });
+  },
 
   startTour: () => {
     const { graph } = get();
