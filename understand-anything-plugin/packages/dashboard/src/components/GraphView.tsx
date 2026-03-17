@@ -13,6 +13,7 @@ import "@xyflow/react/dist/style.css";
 
 import CustomNode from "./CustomNode";
 import type { CustomFlowNode } from "./CustomNode";
+import AggregatedEdge from "./AggregatedEdge";
 import { useDashboardStore } from "../store";
 import { applyDagreLayout, NODE_WIDTH, NODE_HEIGHT, computeGroupBounds } from "../utils/layout";
 import { getVisibleNodeIds, getVisibleEdges, isVersionAtLeast } from "../utils/graph-helpers";
@@ -26,6 +27,7 @@ const LAYER_COLORS = [
 ];
 
 const nodeTypes = { custom: CustomNode };
+const edgeTypes = { aggregated: AggregatedEdge };
 
 export default function GraphView() {
   const graph = useDashboardStore((s) => s.graph);
@@ -124,24 +126,38 @@ export default function GraphView() {
       });
 
       // 3. Create flow edges
-      const flowEdges: Edge[] = visibleGraphEdges.map((edge, i) => ({
-        id: edge.id ?? `e-${i}`,
-        source: edge.source,
-        target: edge.target,
-        label: edge.type === "aggregated"
-          ? `${edge.aggregatedEdgeIds?.length ?? 0} connections`
-          : edge.type,
-        animated: edge.type === "calls",
-        style: {
-          stroke: edge.type === "aggregated"
-            ? "rgba(212,165,116,0.5)"
-            : "rgba(212,165,116,0.3)",
-          strokeWidth: edge.type === "aggregated"
-            ? Math.min(2 + (edge.aggregatedEdgeIds?.length ?? 0) / 5, 6)
-            : 1.5,
-        },
-        labelStyle: { fill: "#a39787", fontSize: 10 },
-      }));
+      const flowEdges: Edge[] = visibleGraphEdges.map((edge, i) => {
+        if (edge.type === "aggregated") {
+          return {
+            id: edge.id ?? `e-${i}`,
+            source: edge.source,
+            target: edge.target,
+            type: "aggregated",
+            data: {
+              count: edge.aggregatedEdgeIds?.length ?? 0,
+              tooltip: edge.description ?? "",
+              sourcePackageId: edge.source,
+              targetPackageId: edge.target,
+              onExpandBoth: (src: string, tgt: string) => {
+                toggleNodeExpansion(src);
+                toggleNodeExpansion(tgt);
+              },
+            },
+          };
+        }
+        return {
+          id: edge.id ?? `e-${i}`,
+          source: edge.source,
+          target: edge.target,
+          label: edge.type,
+          animated: edge.type === "calls",
+          style: {
+            stroke: "rgba(212,165,116,0.3)",
+            strokeWidth: 1.5,
+          },
+          labelStyle: { fill: "#a39787", fontSize: 10 },
+        };
+      });
 
       // 4. Separate expanded parents from regular nodes
       const expandedParentIds = new Set(
@@ -421,6 +437,7 @@ export default function GraphView() {
         onNodeClick={onNodeClick}
         onPaneClick={onPaneClick}
         nodeTypes={nodeTypes}
+        edgeTypes={edgeTypes}
         fitView
         colorMode="dark"
       >
