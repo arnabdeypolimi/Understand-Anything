@@ -19,8 +19,10 @@ describe("GraphBuilder", () => {
 
     const graph = builder.build();
 
-    expect(graph.nodes).toHaveLength(2);
-    expect(graph.nodes[0]).toMatchObject({
+    // 2 file nodes + 1 root package node added by buildHierarchy
+    expect(graph.nodes).toHaveLength(3);
+    const indexNode = graph.nodes.find((n) => n.id === "file:src/index.ts");
+    expect(indexNode).toMatchObject({
       id: "file:src/index.ts",
       type: "file",
       name: "index.ts",
@@ -29,7 +31,8 @@ describe("GraphBuilder", () => {
       tags: ["entry"],
       complexity: "simple",
     });
-    expect(graph.nodes[1]).toMatchObject({
+    const utilsNode = graph.nodes.find((n) => n.id === "file:src/utils.ts");
+    expect(utilsNode).toMatchObject({
       id: "file:src/utils.ts",
       type: "file",
       name: "utils.ts",
@@ -66,8 +69,8 @@ describe("GraphBuilder", () => {
 
     const graph = builder.build();
 
-    // 1 file + 2 functions + 1 class = 4 nodes
-    expect(graph.nodes).toHaveLength(4);
+    // 1 file + 2 functions + 1 class = 4 nodes + 1 root package node from buildHierarchy = 5
+    expect(graph.nodes).toHaveLength(5);
 
     const fileNode = graph.nodes.find((n) => n.id === "file:src/service.ts");
     expect(fileNode).toBeDefined();
@@ -193,7 +196,7 @@ describe("GraphBuilder", () => {
 
     const graph = builder.build();
 
-    expect(graph.version).toBe("1.0.0");
+    expect(graph.version).toBe("1.1.0");
     expect(graph.project.name).toBe("my-awesome-project");
     expect(graph.project.gitCommitHash).toBe("deadbeef");
     expect(graph.project.languages).toEqual(["python", "typescript"]);

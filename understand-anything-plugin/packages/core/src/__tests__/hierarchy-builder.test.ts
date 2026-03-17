@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { buildHierarchy } from "../analyzer/hierarchy-builder.js";
+import { GraphBuilder } from "../analyzer/graph-builder.js";
 import type { GraphNode, GraphEdge } from "../types.js";
 
 function makeFileNode(filePath: string): GraphNode {
@@ -393,6 +394,29 @@ describe("buildHierarchy", () => {
       const { edges: result } = buildHierarchy(nodes, edges);
       const aggEdges = result.filter((e) => e.type === "aggregated");
       expect(aggEdges).toHaveLength(0);
+    });
+  });
+
+  describe("GraphBuilder v1.1 integration", () => {
+    it("produces version 1.1.0 graphs with edge IDs", () => {
+      const builder = new GraphBuilder("test-project", "abc123");
+      builder.addFile("packages/core/src/types.ts", {
+        summary: "Types",
+        tags: ["types"],
+        complexity: "simple",
+      });
+      builder.addFile("packages/core/src/schema.ts", {
+        summary: "Schema",
+        tags: ["schema"],
+        complexity: "simple",
+      });
+      builder.addImportEdge("packages/core/src/schema.ts", "packages/core/src/types.ts");
+
+      const graph = builder.build();
+      expect(graph.version).toBe("1.1.0");
+      for (const edge of graph.edges) {
+        expect(edge.id).toBeDefined();
+      }
     });
   });
 

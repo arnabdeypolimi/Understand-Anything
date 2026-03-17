@@ -4,6 +4,7 @@ import type {
   GraphEdge,
   StructuralAnalysis,
 } from "../types.js";
+import { buildHierarchy } from "./hierarchy-builder.js";
 
 interface FileMeta {
   summary: string;
@@ -66,10 +67,16 @@ export class GraphBuilder {
   private languages = new Set<string>();
   private projectName: string;
   private gitHash: string;
+  private edgeCounter = 0;
 
   constructor(projectName: string, gitHash: string) {
     this.projectName = projectName;
     this.gitHash = gitHash;
+  }
+
+  private nextEdgeId(source: string, target: string, type: string): string {
+    this.edgeCounter++;
+    return `${source}:${target}:${type}:${this.edgeCounter}`;
   }
 
   addFile(filePath: string, meta: FileMeta): void {
@@ -130,6 +137,7 @@ export class GraphBuilder {
       });
 
       this.edges.push({
+        id: this.nextEdgeId(fileId, funcId, "contains"),
         source: fileId,
         target: funcId,
         type: "contains",
@@ -153,6 +161,7 @@ export class GraphBuilder {
       });
 
       this.edges.push({
+        id: this.nextEdgeId(fileId, classId, "contains"),
         source: fileId,
         target: classId,
         type: "contains",
@@ -163,9 +172,12 @@ export class GraphBuilder {
   }
 
   addImportEdge(fromFile: string, toFile: string): void {
+    const source = `file:${fromFile}`;
+    const target = `file:${toFile}`;
     this.edges.push({
-      source: `file:${fromFile}`,
-      target: `file:${toFile}`,
+      id: this.nextEdgeId(source, target, "imports"),
+      source,
+      target,
       type: "imports",
       direction: "forward",
       weight: 0.7,
@@ -178,9 +190,12 @@ export class GraphBuilder {
     calleeFile: string,
     calleeFunc: string,
   ): void {
+    const source = `func:${callerFile}:${callerFunc}`;
+    const target = `func:${calleeFile}:${calleeFunc}`;
     this.edges.push({
-      source: `func:${callerFile}:${callerFunc}`,
-      target: `func:${calleeFile}:${calleeFunc}`,
+      id: this.nextEdgeId(source, target, "calls"),
+      source,
+      target,
       type: "calls",
       direction: "forward",
       weight: 0.8,
@@ -188,8 +203,13 @@ export class GraphBuilder {
   }
 
   build(): KnowledgeGraph {
+    const { nodes: hierarchyNodes, edges: hierarchyEdges } = buildHierarchy(
+      this.nodes,
+      this.edges,
+    );
+
     return {
-      version: "1.0.0",
+      version: "1.1.0",
       project: {
         name: this.projectName,
         languages: [...this.languages].sort(),
@@ -198,8 +218,8 @@ export class GraphBuilder {
         analyzedAt: new Date().toISOString(),
         gitCommitHash: this.gitHash,
       },
-      nodes: this.nodes,
-      edges: this.edges,
+      nodes: hierarchyNodes,
+      edges: hierarchyEdges,
       layers: [],
       tour: [],
     };
