@@ -7,6 +7,8 @@ const typeColors: Record<string, string> = {
   class: "var(--color-node-class)",
   module: "var(--color-node-module)",
   concept: "var(--color-node-concept)",
+  package: "var(--color-gold)",
+  folder: "var(--color-gold-dim)",
 };
 
 const typeTextColors: Record<string, string> = {
@@ -15,6 +17,8 @@ const typeTextColors: Record<string, string> = {
   class: "text-node-class",
   module: "text-node-module",
   concept: "text-node-concept",
+  package: "text-gold",
+  folder: "text-gold-dim",
 };
 
 const complexityColors: Record<string, string> = {
@@ -27,12 +31,16 @@ export interface CustomNodeData extends Record<string, unknown> {
   label: string;
   nodeType: string;
   summary: string;
-  complexity: string;
+  complexity?: string;
   isHighlighted: boolean;
   searchScore?: number;
   isSelected: boolean;
   isTourHighlighted: boolean;
   onNodeClick?: (nodeId: string) => void;
+  childCount?: number;
+  isExpanded?: boolean;
+  onToggleExpand?: (nodeId: string) => void;
+  layerColor?: string;
 }
 
 export type CustomFlowNode = Node<CustomNodeData, "custom">;
@@ -43,7 +51,8 @@ export default function CustomNode({
 }: NodeProps<CustomFlowNode>) {
   const barColor = typeColors[data.nodeType] ?? typeColors.file;
   const textColor = typeTextColors[data.nodeType] ?? typeTextColors.file;
-  const complexityColor = complexityColors[data.complexity] ?? complexityColors.simple;
+  const complexityColor = complexityColors[data.complexity ?? "simple"] ?? complexityColors.simple;
+  const isExpandable = data.nodeType === "package" || data.nodeType === "folder";
 
   let extraClass = "";
   if (data.isSelected) {
@@ -62,13 +71,21 @@ export default function CustomNode({
   }
 
   const name = data.label ?? "unnamed";
-  const truncatedName =
-    name.length > 24 ? name.slice(0, 22) + "..." : name;
+  const truncatedName = name.length > 24 ? name.slice(0, 22) + "..." : name;
+
+  const handleChevronClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    data.onToggleExpand?.(id);
+  };
 
   return (
     <div
-      className={`relative rounded-lg bg-elevated border border-border-subtle ${extraClass} min-w-[180px] max-w-[220px] overflow-hidden transition-all duration-200 cursor-pointer`}
-      style={{ boxShadow: '0 2px 8px rgba(0,0,0,0.3)' }}
+      className={`relative rounded-lg bg-elevated border border-border-subtle ${extraClass} ${isExpandable ? "min-w-[220px] max-w-[260px]" : "min-w-[180px] max-w-[220px]"} overflow-hidden transition-all duration-200 cursor-pointer`}
+      style={{
+        boxShadow: data.layerColor
+          ? `0 2px 8px rgba(0,0,0,0.3), inset 3px 0 0 ${data.layerColor}`
+          : '0 2px 8px rgba(0,0,0,0.3)',
+      }}
       onClick={() => data.onNodeClick?.(id)}
     >
       {/* Left color bar */}
@@ -85,12 +102,21 @@ export default function CustomNode({
 
       <div className="pl-4 pr-3 py-2">
         <div className="flex items-center justify-between mb-1">
-          <span className={`text-[10px] font-semibold uppercase tracking-wider ${textColor}`}>
-            {data.nodeType}
-          </span>
-          <span className={`text-[9px] font-mono ${complexityColor}`}>
-            {data.complexity}
-          </span>
+          <div className="flex items-center gap-1.5">
+            <span className={`text-[10px] font-semibold uppercase tracking-wider ${textColor}`}>
+              {data.nodeType}
+            </span>
+            {isExpandable && data.childCount != null && (
+              <span className="text-[9px] font-mono text-text-muted bg-surface px-1.5 py-0.5 rounded">
+                {data.childCount}
+              </span>
+            )}
+          </div>
+          {data.complexity && (
+            <span className={`text-[9px] font-mono ${complexityColor}`}>
+              {data.complexity}
+            </span>
+          )}
         </div>
 
         <div className="text-sm font-serif text-text-primary truncate" title={data.label}>
@@ -100,6 +126,23 @@ export default function CustomNode({
         <div className="text-[11px] text-text-secondary mt-1 line-clamp-2 leading-tight">
           {data.summary}
         </div>
+
+        {isExpandable && (
+          <button
+            onClick={handleChevronClick}
+            className="absolute bottom-1.5 right-1.5 p-1 rounded hover:bg-surface transition-colors"
+            title={data.isExpanded ? "Collapse" : "Expand"}
+          >
+            <svg
+              className={`w-3.5 h-3.5 text-gold transition-transform duration-200 ${data.isExpanded ? "rotate-180" : ""}`}
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+            </svg>
+          </button>
+        )}
       </div>
 
       <Handle
