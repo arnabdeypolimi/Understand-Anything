@@ -15,6 +15,7 @@ export default function SearchBar() {
   const graph = useDashboardStore((s) => s.graph);
   const setSearchQuery = useDashboardStore((s) => s.setSearchQuery);
   const selectNode = useDashboardStore((s) => s.selectNode);
+  const expandToNode = useDashboardStore((s) => s.expandToNode);
   const searchMode = useDashboardStore((s) => s.searchMode);
   const setSearchMode = useDashboardStore((s) => s.setSearchMode);
 
@@ -40,10 +41,11 @@ export default function SearchBar() {
 
   const handleResultClick = useCallback(
     (nodeId: string) => {
+      expandToNode(nodeId);
       selectNode(nodeId);
       setDropdownOpen(false);
     },
-    [selectNode],
+    [selectNode, expandToNode],
   );
 
   // Close dropdown on Escape
@@ -151,9 +153,16 @@ export default function SearchBar() {
                 </span>
 
                 {/* Node name */}
-                <span className="text-sm text-text-primary truncate flex-1">
-                  {node.name}
-                </span>
+                <div className="flex-1 min-w-0">
+                  <span className="text-sm text-text-primary truncate block">
+                    {node.name}
+                  </span>
+                  {node.filePath && (
+                    <span className="text-[9px] text-text-muted truncate block">
+                      {node.filePath.split("/").slice(0, -1).join(" > ")}
+                    </span>
+                  )}
+                </div>
 
                 {/* Relevance bar */}
                 <div className="flex items-center gap-1.5 shrink-0">
