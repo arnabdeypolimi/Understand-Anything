@@ -48,3 +48,4 @@ export {
   cosineSimilarity,
   type SemanticSearchOptions,
 } from "./embedding-search.js";
+export { buildHierarchy } from "./analyzer/hierarchy-builder.js";
