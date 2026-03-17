@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useDeferredValue } from "react";
 import {
   ReactFlow,
   useNodesState,
@@ -37,6 +37,7 @@ export default function GraphView() {
   const tourHighlightedNodeIds = useDashboardStore((s) => s.tourHighlightedNodeIds);
   const persona = useDashboardStore((s) => s.persona);
   const expandedNodeIds = useDashboardStore((s) => s.expandedNodeIds);
+  const deferredExpandedNodeIds = useDeferredValue(expandedNodeIds);
   const toggleNodeExpansion = useDashboardStore((s) => s.toggleNodeExpansion);
 
   const handleNodeSelect = useCallback(
@@ -77,9 +78,9 @@ export default function GraphView() {
       // --- v1.1+ hierarchy-aware rendering ---
 
       // 1. Get visible nodes based on expansion state
-      const visibleNodeIds = getVisibleNodeIds(filteredGraphNodes, expandedNodeIds);
+      const visibleNodeIds = getVisibleNodeIds(filteredGraphNodes, deferredExpandedNodeIds);
       const visibleGraphNodes = filteredGraphNodes.filter((n) => visibleNodeIds.has(n.id));
-      const visibleGraphEdges = getVisibleEdges(filteredGraphEdges, visibleNodeIds, expandedNodeIds);
+      const visibleGraphEdges = getVisibleEdges(filteredGraphEdges, visibleNodeIds, deferredExpandedNodeIds);
 
       // Build layer color map if layers are shown
       const layers = graph.layers ?? [];
@@ -95,7 +96,8 @@ export default function GraphView() {
       }
 
       // 2. Create flow nodes for all visible nodes
-      const expandedSet = new Set(expandedNodeIds);
+      const expandedSet = new Set(deferredExpandedNodeIds);
+      const immediateExpandedSet = new Set(expandedNodeIds);
       const flowNodes: CustomFlowNode[] = visibleGraphNodes.map((node) => {
         const matchResult = searchResults.find((r) => r.nodeId === node.id);
         const isExpandable = node.type === "package" || node.type === "folder";
@@ -114,7 +116,7 @@ export default function GraphView() {
             isTourHighlighted: tourHighlightedNodeIds.includes(node.id),
             onNodeClick: handleNodeSelect,
             childCount: isExpandable ? node.childCount : undefined,
-            isExpanded: isExpandable ? expandedSet.has(node.id) : undefined,
+            isExpanded: isExpandable ? immediateExpandedSet.has(node.id) : undefined,
             onToggleExpand: isExpandable ? toggleNodeExpansion : undefined,
             layerColor: nodeToLayerColor?.get(node.id),
           },
@@ -368,7 +370,7 @@ export default function GraphView() {
     ];
 
     return { initialNodes: allNodes, initialEdges: laid.edges };
-  }, [graph, searchResults, selectedNodeId, showLayers, tourHighlightedNodeIds, persona, handleNodeSelect, expandedNodeIds, toggleNodeExpansion]);
+  }, [graph, searchResults, selectedNodeId, showLayers, tourHighlightedNodeIds, persona, handleNodeSelect, expandedNodeIds, deferredExpandedNodeIds, toggleNodeExpansion]);
 
   const [nodes, setNodes, onNodesChange] = useNodesState(initialNodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState(initialEdges);

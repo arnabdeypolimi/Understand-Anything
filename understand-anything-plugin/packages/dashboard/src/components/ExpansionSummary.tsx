@@ -20,6 +20,13 @@ export default function ExpansionSummary() {
   if (pkgCount > 0) parts.push(`${pkgCount} package${pkgCount !== 1 ? "s" : ""}`);
   if (folderCount > 0) parts.push(`${folderCount} folder${folderCount !== 1 ? "s" : ""}`);
 
+  // Count visible leaf nodes for performance warning
+  const visibleLeafCount = graph.nodes.filter((n) => {
+    if (n.type === "package" || n.type === "folder") return false;
+    if (!n.parentId) return true;
+    return expandedNodeIds.includes(n.parentId);
+  }).length;
+
   return (
     <div className="relative flex items-center gap-3 px-4 py-1.5 bg-surface border-b border-border-subtle text-xs">
       <button
@@ -34,6 +41,11 @@ export default function ExpansionSummary() {
       >
         Collapse All
       </button>
+      {visibleLeafCount > 200 && (
+        <span className="text-[10px] text-gold-dim ml-auto">
+          {visibleLeafCount} nodes visible — consider collapsing some packages
+        </span>
+      )}
 
       {dropdownOpen && (
         <div className="absolute top-full left-0 mt-0.5 glass rounded-lg shadow-xl p-2 min-w-[200px] z-20">
