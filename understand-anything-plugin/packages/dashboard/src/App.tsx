@@ -9,6 +9,7 @@ import LayerLegend from "./components/LayerLegend";
 import LearnPanel from "./components/LearnPanel";
 import PersonaSelector from "./components/PersonaSelector";
 import ProjectOverview from "./components/ProjectOverview";
+import ExpansionSummary from "./components/ExpansionSummary";
 
 function App() {
   const graph = useDashboardStore((s) => s.graph);
@@ -67,6 +68,9 @@ function App() {
 
       {/* Search */}
       <SearchBar />
+
+      {/* Expansion summary bar */}
+      <ExpansionSummary />
 
       {/* Error banner */}
       {loadError && (
