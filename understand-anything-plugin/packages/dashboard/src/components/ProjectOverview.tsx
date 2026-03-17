@@ -1,4 +1,5 @@
 import { useDashboardStore } from "../store";
+import ModuleSelector from "./ModuleSelector";
 
 export default function ProjectOverview() {
   const graph = useDashboardStore((s) => s.graph);
@@ -46,6 +47,9 @@ export default function ProjectOverview() {
           <div className="text-[11px] text-text-muted uppercase tracking-wider mt-1">Types</div>
         </div>
       </div>
+
+      {/* Module Selector */}
+      <ModuleSelector />
 
       {/* Languages */}
       {project.languages.length > 0 && (
