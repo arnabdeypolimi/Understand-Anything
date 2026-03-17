@@ -14,10 +14,16 @@ import "@xyflow/react/dist/style.css";
 import CustomNode from "./CustomNode";
 import type { CustomFlowNode } from "./CustomNode";
 import { useDashboardStore } from "../store";
-import { applyDagreLayout, NODE_WIDTH, NODE_HEIGHT } from "../utils/layout";
-// Layer colors are hardcoded to gold-tinted values in the group node styles
+import { applyDagreLayout, NODE_WIDTH, NODE_HEIGHT, computeGroupBounds } from "../utils/layout";
+import { getVisibleNodeIds, getVisibleEdges, isVersionAtLeast } from "../utils/graph-helpers";
 
 const LAYER_PADDING = 40;
+
+const LAYER_COLORS = [
+  "rgba(139,92,246,0.6)", "rgba(59,130,246,0.6)", "rgba(16,185,129,0.6)",
+  "rgba(245,158,11,0.6)", "rgba(239,68,68,0.6)", "rgba(236,72,153,0.6)",
+  "rgba(20,184,166,0.6)", "rgba(99,102,241,0.6)",
+];
 
 const nodeTypes = { custom: CustomNode };
 
@@ -30,6 +36,8 @@ export default function GraphView() {
   const showLayers = useDashboardStore((s) => s.showLayers);
   const tourHighlightedNodeIds = useDashboardStore((s) => s.tourHighlightedNodeIds);
   const persona = useDashboardStore((s) => s.persona);
+  const expandedNodeIds = useDashboardStore((s) => s.expandedNodeIds);
+  const toggleNodeExpansion = useDashboardStore((s) => s.toggleNodeExpansion);
 
   const handleNodeSelect = useCallback(
     (nodeId: string) => {
@@ -62,6 +70,176 @@ export default function GraphView() {
             (e) => filteredNodeIds.has(e.source) && filteredNodeIds.has(e.target),
           )
         : graph.edges;
+
+    const isV11 = isVersionAtLeast(graph.version, 1, 1);
+
+    if (isV11) {
+      // --- v1.1+ hierarchy-aware rendering ---
+
+      // 1. Get visible nodes based on expansion state
+      const visibleNodeIds = getVisibleNodeIds(filteredGraphNodes, expandedNodeIds);
+      const visibleGraphNodes = filteredGraphNodes.filter((n) => visibleNodeIds.has(n.id));
+      const visibleGraphEdges = getVisibleEdges(filteredGraphEdges, visibleNodeIds, expandedNodeIds);
+
+      // Build layer color map if layers are shown
+      const layers = graph.layers ?? [];
+      let nodeToLayerColor: Map<string, string> | undefined;
+      if (showLayers && layers.length > 0) {
+        nodeToLayerColor = new Map();
+        layers.forEach((layer, idx) => {
+          const color = LAYER_COLORS[idx % LAYER_COLORS.length];
+          for (const nid of layer.nodeIds) {
+            nodeToLayerColor!.set(nid, color);
+          }
+        });
+      }
+
+      // 2. Create flow nodes for all visible nodes
+      const expandedSet = new Set(expandedNodeIds);
+      const flowNodes: CustomFlowNode[] = visibleGraphNodes.map((node) => {
+        const matchResult = searchResults.find((r) => r.nodeId === node.id);
+        const isExpandable = node.type === "package" || node.type === "folder";
+        return {
+          id: node.id,
+          type: "custom" as const,
+          position: { x: 0, y: 0 },
+          data: {
+            label: node.name ?? node.id,
+            nodeType: node.type,
+            summary: node.summary,
+            complexity: node.complexity,
+            isHighlighted: !!matchResult,
+            searchScore: matchResult?.score,
+            isSelected: selectedNodeId === node.id,
+            isTourHighlighted: tourHighlightedNodeIds.includes(node.id),
+            onNodeClick: handleNodeSelect,
+            childCount: isExpandable ? node.childCount : undefined,
+            isExpanded: isExpandable ? expandedSet.has(node.id) : undefined,
+            onToggleExpand: isExpandable ? toggleNodeExpansion : undefined,
+            layerColor: nodeToLayerColor?.get(node.id),
+          },
+        };
+      });
+
+      // 3. Create flow edges
+      const flowEdges: Edge[] = visibleGraphEdges.map((edge, i) => ({
+        id: edge.id ?? `e-${i}`,
+        source: edge.source,
+        target: edge.target,
+        label: edge.type === "aggregated"
+          ? `${edge.aggregatedEdgeIds?.length ?? 0} connections`
+          : edge.type,
+        animated: edge.type === "calls",
+        style: {
+          stroke: edge.type === "aggregated"
+            ? "rgba(212,165,116,0.5)"
+            : "rgba(212,165,116,0.3)",
+          strokeWidth: edge.type === "aggregated"
+            ? Math.min(2 + (edge.aggregatedEdgeIds?.length ?? 0) / 5, 6)
+            : 1.5,
+        },
+        labelStyle: { fill: "#a39787", fontSize: 10 },
+      }));
+
+      // 4. Separate expanded parents from regular nodes
+      const expandedParentIds = new Set(
+        visibleGraphNodes
+          .filter((n) => (n.type === "package" || n.type === "folder") && expandedSet.has(n.id))
+          .map((n) => n.id),
+      );
+
+      // Regular nodes = not expanded parents, not direct children of expanded parents
+      const regularFlowNodes = flowNodes.filter(
+        (n) =>
+          !expandedParentIds.has(n.id) &&
+          !visibleGraphNodes.find(
+            (gn) => gn.id === n.id && gn.parentId && expandedParentIds.has(gn.parentId),
+          ),
+      );
+
+      // 5. Layout regular nodes
+      const regularEdges = flowEdges.filter(
+        (e) =>
+          regularFlowNodes.some((n) => n.id === e.source) &&
+          regularFlowNodes.some((n) => n.id === e.target),
+      );
+      const laidRegular = applyDagreLayout(regularFlowNodes, regularEdges);
+
+      // 6. For each expanded parent, layout children and create group
+      const groupNodes: Node[] = [];
+      const childNodes: CustomFlowNode[] = [];
+
+      for (const parentId of expandedParentIds) {
+        const children = flowNodes.filter((n) => {
+          const gn = visibleGraphNodes.find((g) => g.id === n.id);
+          return gn?.parentId === parentId;
+        });
+
+        if (children.length === 0) continue;
+
+        const childEdges = flowEdges.filter(
+          (e) =>
+            children.some((c) => c.id === e.source) &&
+            children.some((c) => c.id === e.target),
+        );
+        const laidChildren = applyDagreLayout(children, childEdges);
+        const bounds = computeGroupBounds(laidChildren.nodes);
+
+        // Find position for the group in the regular layout
+        const parentRegularNode = laidRegular.nodes.find((n) => n.id === parentId);
+        const groupX = parentRegularNode?.position.x ?? 0;
+        const groupY = parentRegularNode?.position.y ?? 0;
+
+        const graphNode = visibleGraphNodes.find((n) => n.id === parentId);
+
+        groupNodes.push({
+          id: parentId,
+          type: "group",
+          position: { x: groupX, y: groupY },
+          data: { label: graphNode?.name ?? parentId },
+          style: {
+            width: bounds.width,
+            height: bounds.height,
+            backgroundColor: "rgba(212,165,116,0.05)",
+            borderRadius: 12,
+            border: "2px dashed rgba(212,165,116,0.25)",
+            padding: 8,
+            fontSize: 13,
+            fontWeight: 600,
+            color: "#d4a574",
+          },
+        });
+
+        // Adjust children to be relative to group
+        for (const child of laidChildren.nodes as CustomFlowNode[]) {
+          childNodes.push({
+            ...child,
+            parentId: parentId,
+            extent: "parent" as const,
+            position: {
+              x: child.position.x - bounds.x,
+              y: child.position.y - bounds.y,
+            },
+          });
+        }
+      }
+
+      // 7. Remove expanded parents from regular layout (they became groups)
+      const ungroupedNodes = (laidRegular.nodes as CustomFlowNode[]).filter(
+        (n) => !expandedParentIds.has(n.id),
+      );
+
+      // 8. Assemble: groups first, then their children, then ungrouped
+      const allNodes: (CustomFlowNode | Node)[] = [
+        ...groupNodes,
+        ...childNodes,
+        ...ungroupedNodes,
+      ];
+
+      return { initialNodes: allNodes, initialEdges: flowEdges };
+    }
+
+    // --- Pre-v1.1 backward-compatible rendering (layer-based groups) ---
 
     const flowNodes: CustomFlowNode[] = filteredGraphNodes.map((node) => {
       const matchResult = searchResults.find((r) => r.nodeId === node.id);
@@ -190,7 +368,7 @@ export default function GraphView() {
     ];
 
     return { initialNodes: allNodes, initialEdges: laid.edges };
-  }, [graph, searchResults, selectedNodeId, showLayers, tourHighlightedNodeIds, persona, handleNodeSelect]);
+  }, [graph, searchResults, selectedNodeId, showLayers, tourHighlightedNodeIds, persona, handleNodeSelect, expandedNodeIds, toggleNodeExpansion]);
 
   const [nodes, setNodes, onNodesChange] = useNodesState(initialNodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState(initialEdges);
@@ -205,7 +383,12 @@ export default function GraphView() {
 
   const onNodeClick = useCallback(
     (_: React.MouseEvent, node: { id: string }) => {
-      // Ignore clicks on group nodes
+      const graphNode = graph?.nodes.find((n) => n.id === node.id);
+      if (!graphNode) return;
+      if (graphNode.type === "package" || graphNode.type === "folder") {
+        selectNode(node.id);
+        return;
+      }
       const isGroupNode = graph?.layers?.some((l) => l.id === node.id);
       if (isGroupNode) return;
       selectNode(node.id);
