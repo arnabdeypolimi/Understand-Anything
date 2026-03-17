@@ -7,6 +7,18 @@ const typeBadgeColors: Record<string, string> = {
   class: "text-node-class border border-node-class/30 bg-node-class/10",
   module: "text-node-module border border-node-module/30 bg-node-module/10",
   concept: "text-node-concept border border-node-concept/30 bg-node-concept/10",
+  package: "text-gold border border-gold/30 bg-gold/10",
+  folder: "text-gold-dim border border-gold-dim/30 bg-gold-dim/10",
+};
+
+const typeTextColors: Record<string, string> = {
+  file: "text-node-file",
+  function: "text-node-function",
+  class: "text-node-class",
+  module: "text-node-module",
+  concept: "text-node-concept",
+  package: "text-gold",
+  folder: "text-gold-dim",
 };
 
 const complexityBadgeColors: Record<string, string> = {
@@ -18,6 +30,9 @@ const complexityBadgeColors: Record<string, string> = {
 export default function NodeInfo() {
   const graph = useDashboardStore((s) => s.graph);
   const selectedNodeId = useDashboardStore((s) => s.selectedNodeId);
+  const expandedNodeIds = useDashboardStore((s) => s.expandedNodeIds);
+  const toggleNodeExpansion = useDashboardStore((s) => s.toggleNodeExpansion);
+  const selectNode = useDashboardStore((s) => s.selectNode);
   const [languageExpanded, setLanguageExpanded] = useState(true);
 
   const node = graph?.nodes.find((n) => n.id === selectedNodeId) ?? null;
@@ -35,8 +50,9 @@ export default function NodeInfo() {
   );
 
   const typeBadge = typeBadgeColors[node.type] ?? typeBadgeColors.file;
-  const complexityBadge =
-    complexityBadgeColors[node.complexity] ?? complexityBadgeColors.simple;
+  const complexityBadge = node.complexity
+    ? (complexityBadgeColors[node.complexity] ?? complexityBadgeColors.simple)
+    : null;
 
   return (
     <div className="h-full w-full overflow-auto p-5 animate-fade-slide-in">
@@ -46,11 +62,13 @@ export default function NodeInfo() {
         >
           {node.type}
         </span>
-        <span
-          className={`text-[10px] font-semibold px-2 py-0.5 rounded ${complexityBadge}`}
-        >
-          {node.complexity}
-        </span>
+        {complexityBadge && (
+          <span
+            className={`text-[10px] font-semibold px-2 py-0.5 rounded ${complexityBadge}`}
+          >
+            {node.complexity}
+          </span>
+        )}
       </div>
 
       <h2 className="text-lg font-serif text-text-primary mb-2">{node.name}</h2>
@@ -58,6 +76,39 @@ export default function NodeInfo() {
       <p className="text-sm text-text-secondary mb-4 leading-relaxed">
         {node.summary}
       </p>
+
+      {(node.type === "package" || node.type === "folder") && (
+        <div className="mb-4">
+          <div className="flex items-center justify-between mb-2">
+            <h3 className="text-[11px] font-semibold text-gold uppercase tracking-wider">
+              Contents ({node.childCount ?? 0})
+            </h3>
+            <button
+              onClick={() => toggleNodeExpansion(node.id)}
+              className="text-[10px] text-gold hover:text-gold-bright transition-colors px-2 py-0.5 rounded bg-gold/10"
+            >
+              {expandedNodeIds.includes(node.id) ? "Collapse" : "Expand"}
+            </button>
+          </div>
+          <div className="space-y-1">
+            {(graph?.nodes ?? [])
+              .filter((n) => n.parentId === node.id)
+              .slice(0, 10)
+              .map((child) => (
+                <button
+                  key={child.id}
+                  onClick={() => selectNode(child.id)}
+                  className="w-full text-left text-xs bg-elevated rounded-lg px-3 py-2 border border-border-subtle hover:border-gold/30 transition-colors flex items-center gap-2"
+                >
+                  <span className={`text-[9px] font-semibold uppercase ${typeTextColors[child.type] ?? "text-text-muted"}`}>
+                    {child.type}
+                  </span>
+                  <span className="text-text-primary truncate">{child.name}</span>
+                </button>
+              ))}
+          </div>
+        </div>
+      )}
 
       {node.filePath && (
         <div className="text-xs text-text-secondary mb-2">
